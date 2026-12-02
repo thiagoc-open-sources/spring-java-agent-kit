@@ -19,9 +19,6 @@ In short, it:
 - **checks itself** at the end of every turn and in CI, and archives finished
   tickets so you can look back at what was done and why.
 
-It's mostly aimed at junior and mid-level devs working in codebases they didn't
-write, but if you're a senior and any of this sounds useful, you're welcome too.
-
 This kit is a work in progress, but it has been used and tested consistently in
 VS Code and IntelliJ terminals, inside big Spring Boot projects with multiple
 codebases. You're welcome to change it so it fits your projects better!
@@ -64,26 +61,16 @@ moment, for example right after it edits a file that a functionality claims:
 
 I started with the obvious approach: write a big pile of instructions telling
 the agent to be careful. Lots of "ALWAYS do X", "this is a hard rule", "never
-skip Y".
+skip Y". What we call "agent skills".
 
 What I learned is that **a rule that says it's hard, but has nothing that can
 actually refuse, is just a suggestion with a loud voice.** I had dozens of
 "hard rules" and only a couple of hooks that could really stop anything. The
-agent followed them when it felt like it.
-
-The second thing I learned: if your tool writes a file and then has to parse it
-back with a regex, sooner or later your own template will break your own
-parser. Bold text in a table cell, a strikethrough, a slightly different
-heading, and the reader falls over.
-
-So this project is built on two laws that fix exactly that:
-
-1. **If a rule calls itself hard, there has to be a mechanism that can refuse.**
-   Otherwise it's documentation, and it should say so. Advice is fine here, it
-   just doesn't get to pretend to be enforcement.
-2. **Frontmatter is the data, the body is the reasoning.** Machines read the
-   YAML with a real parser and never touch the prose. People read the prose and
-   never parse anything. Neither can break the other.
+agent followed them when it felt like it. In the end, "skills" are prose md files 
+with "suggestions" of what an agent _can_ do, because prose text can't really enforce 
+anything on what the agent does. For that, claude settings and blocking hooks are better fit. 
+**If a rule calls itself hard, there has to be a mechanism that can refuse.**
+   Otherwise it's documentation, and it should say so.
 
 ## What a record looks like
 

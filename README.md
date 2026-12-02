@@ -448,5 +448,5 @@ they're a decent place to start if you want to contribute.
 
 Apache-2.0. See [LICENSE](LICENSE).
 
-If something in here is confusing, wrong, or just annoying, open an issue. I'd
-rather know.
+If something in here is confusing or wrong, open an issue. I'd
+like to know.

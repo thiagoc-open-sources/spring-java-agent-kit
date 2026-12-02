@@ -4,8 +4,27 @@ Hey 👋 This is a small toolkit that helps Claude Code (and you) remember what 
 Java Spring Boot project is *supposed* to do, keeps that memory honest with a
 check that can fail, and gives every ticket a structure to follow.
 
+In short, it:
+
+- **keeps a written memory of your codebase** (decisions, what each feature does
+  and where it lives, and the rules the code must follow) next to the code, in
+  plain Markdown;
+- **gives every change a work file** that walks the agent from "what's the actual
+  problem?" through analysis, planning, implementation and testing, with you
+  confirming the important steps;
+- **speaks up while the agent works**, reminding it which other files belong to
+  the feature it just edited;
+- **learns the codebase as you go**, so each ticket leaves the next one better
+  informed;
+- **checks itself** at the end of every turn and in CI, and archives finished
+  tickets so you can look back at what was done and why.
+
 It's mostly aimed at junior and mid-level devs working in codebases they didn't
 write, but if you're a senior and any of this sounds useful, you're welcome too.
+
+This kit is a work in progress, but it has been used and tested consistently in
+VS Code and IntelliJ terminals, inside big Spring Boot projects with multiple
+codebases. You're welcome to change it so it fits your projects better!
 
 ---
 

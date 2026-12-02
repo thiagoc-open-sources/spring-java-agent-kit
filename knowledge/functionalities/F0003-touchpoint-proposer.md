@@ -78,15 +78,6 @@ rather than fatal; only a store where every root fails is *not a git repository*
 
 ## Impacts
 
-**Not yet measured on a Spring Boot repository.** An early version of the sweep was
-checked against a hand-built record in a large non-Java repository, and two lessons
-came out of it, both still built in: seeding from declarations alone misses every
-consumer of the seed, and discarding import edges buries a directly-imported file
-as soon as more seeds are added. Its recall and ranking figures described a
-different set of patterns than the Java-only sweep, so they are not quoted here.
-One thing is believed but unmeasured on Spring: the ranking is likely sharpest from
-a few seeds, because more seeds widen the vocabulary and flatten the order.
-
 **Generated and installed copies rank high** — `generated/`,
 `.claude/hooks/` — because they genuinely contain the vocabulary. They are build
 outputs, not touchpoints, and belong in a repo's `ignore` list rather than in a

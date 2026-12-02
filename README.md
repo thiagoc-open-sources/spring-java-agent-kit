@@ -1,6 +1,7 @@
 # spring-java-agent-kit
 
-Hi There 👋 
+Hi there 👋
+
 This is a small toolkit that helps Claude Code (and you) remember what a
 Java Spring Boot project is *supposed* to do, keeps that memory honest with a
 check that can fail, and gives every ticket a structure to follow.
@@ -62,16 +63,18 @@ moment, for example right after it edits a file that a functionality claims:
 
 I started with the obvious approach: write a big pile of instructions telling
 the agent to be careful. Lots of "ALWAYS do X", "this is a hard rule", "never
-skip Y". What we call "agent skills".
+skip Y". That's what we usually call "agent skills".
 
 What I learned is that **a rule that says it's hard, but has nothing that can
 actually refuse, is just a suggestion with a loud voice.** I had dozens of
 "hard rules" and only a couple of hooks that could really stop anything. The
-agent followed them when it felt like it. In the end, "skills" are prose md files 
-with "suggestions" of what an agent _can_ do, because prose text can't really enforce 
-anything on what the agent does. For that, claude settings and blocking hooks are better fit. 
-**If a rule calls itself hard, there has to be a mechanism that can refuse.**
-   Otherwise it's documentation, and it should say so.
+agent followed them when it felt like it. In the end, skills are prose Markdown
+files with suggestions about what an agent *can* do, and prose can't enforce
+anything on what the agent actually does. For that, Claude's settings and
+blocking hooks are a better fit.
+
+So the rule I kept is this: **if a rule calls itself hard, there has to be a
+mechanism that can refuse.** Otherwise it's documentation, and it should say so.
 
 ## What a record looks like
 
@@ -391,10 +394,6 @@ It only ever proposes *candidates*. A person confirms each one and writes the
 role. It doesn't search `target/`, `build/`, wrappers, `.jar` or `.class` files,
 and it crosses file types on purpose, because the pieces people forget are
 exactly the config entry, the template and the SQL file.
-
-One honest caveat: we haven't yet measured its recall on a real Spring Boot
-repository, so treat the ranking as helpful, not gospel. Seeding from one or
-two files tends to give a sharper list than seeding from many.
 
 ## In CI
 

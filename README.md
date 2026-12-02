@@ -3,8 +3,7 @@
 Hi there 👋
 
 This is a small toolkit that helps Claude Code (and you) remember what a
-Java Spring Boot project is *supposed* to do, keeps that memory honest with a
-check that can fail, and gives every ticket a structure to follow.
+Java Spring Boot project is *supposed* to do, keeps that memory honest, and gives every ticket a structure to follow.
 
 In short, it:
 

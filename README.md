@@ -1,6 +1,7 @@
 # spring-java-agent-kit
 
-Hey 👋 This is a small toolkit that helps Claude Code (and you) remember what a
+Hi There 👋 
+This is a small toolkit that helps Claude Code (and you) remember what a
 Java Spring Boot project is *supposed* to do, keeps that memory honest with a
 check that can fail, and gives every ticket a structure to follow.
 

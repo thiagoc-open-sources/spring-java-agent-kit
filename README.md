@@ -1,592 +1,446 @@
 # spring-java-agent-kit
 
-The product knowledge a Java Spring Boot codebase carries: what was decided, and
-what the code must do. Committed to the repo it describes, readable without any tooling, and
-enforced by mechanisms rather than by instructions.
+Hey 👋 This is a small toolkit that helps Claude Code (and you) remember what a
+Java Spring Boot project is *supposed* to do, keeps that memory honest with a
+check that can fail, and gives every ticket a structure to follow.
 
-Built for Claude Code, for Java Spring Boot projects built with Maven or Gradle.
-Nothing here is a prompt asking an agent to be careful.
-
----
-
-## The two laws
-
-These are first because they are the two failures this replaces.
-
-**1. A rule that calls itself hard must have a mechanism that can refuse.**
-Otherwise it is documentation, and it must say so. A predecessor to this project
-accumulated roughly forty statements labelled *hard rule*, *mandatory* and
-*always a hard line*, behind two hooks that could actually stop anything. The
-gap between those numbers is the whole reason this exists. Advisory text is
-welcome here — it just may not dress as enforcement.
-
-**2. Never write an artifact in a format you must then parse with a regex your
-own templates can defeat.** The same predecessor could not reliably read the
-documents it had just written: strikethrough, bold table cells and
-non-canonical headings each defeated a reader. Hence the format below.
+It's mostly aimed at junior and mid-level devs working in codebases they didn't
+write, but if you're a senior and any of this sounds useful, you're welcome too.
 
 ---
 
-## The format
+## The problem
 
-One file per record. **Frontmatter is the data. The body is the reasoning.**
+You've probably seen this. You ask an AI agent to change something in a
+service. It does a great job on the file you pointed at, and quietly misses the
+config entry, the other endpoint that depends on it, and the test that encoded
+the old behaviour. Nothing is wrong with the agent, really. It just doesn't know
+that those five files are all one idea, because that knowledge lives in
+people's heads (and in a Slack thread from last year).
 
-The machine reads frontmatter through a YAML parser and never touches the prose.
-A person reads the prose and never has to parse anything. Neither side can break
-the other, and no amount of formatting in the body can confuse a reader.
+Humans have the same problem, by the way. It's just slower to notice.
 
-Three kinds of record.
+## What this does
 
-### `decision` — what was chosen
+It gives your repo a small, boring, written-down memory of three things:
 
-```yaml
----
-kind: decision
-id: D0001
-status: locked        # open | locked | superseded
-name: Frontmatter is the data; the body is the reasoning
-date: 2026-08-25
-supersedes: []
----
-```
+- **Decisions**: what you chose, and *why*. So nobody re-argues it from zero.
+- **Functionalities**: what the app does, and every place in the code that idea
+  lives (controller, config key, SQL, test, whatever).
+- **Rules**: things the code must always do, tied to the paths they apply to.
 
-The body carries the reasoning. That is the point of keeping it: a decision
-recorded without why it was made cannot be revisited honestly, only re-argued
-from scratch.
+And on top of those, a fourth kind that I think is the most useful one:
 
-### `functionality` — what the application does, and why
+- **Work files**: one per ticket, a structured record of a change, an
+  implementation or a bugfix, from "what's the actual problem?" to "how does this
+  ship?". The agent works through it in order, and you steer it along the way.
+
+They're plain Markdown files with a bit of YAML on top, committed next to your
+code. You can read them without any tooling. The tooling just makes sure
+they're valid and puts the right ones in front of the agent at the right
+moment, for example right after it edits a file that a functionality claims:
+"heads up, this is part of *Refund flow*, and these three other files are too."
+
+## How we got here
+
+I started with the obvious approach: write a big pile of instructions telling
+the agent to be careful. Lots of "ALWAYS do X", "this is a hard rule", "never
+skip Y".
+
+What I learned is that **a rule that says it's hard, but has nothing that can
+actually refuse, is just a suggestion with a loud voice.** I had dozens of
+"hard rules" and only a couple of hooks that could really stop anything. The
+agent followed them when it felt like it.
+
+The second thing I learned: if your tool writes a file and then has to parse it
+back with a regex, sooner or later your own template will break your own
+parser. Bold text in a table cell, a strikethrough, a slightly different
+heading, and the reader falls over.
+
+So this project is built on two laws that fix exactly that:
+
+1. **If a rule calls itself hard, there has to be a mechanism that can refuse.**
+   Otherwise it's documentation, and it should say so. Advice is fine here, it
+   just doesn't get to pretend to be enforcement.
+2. **Frontmatter is the data, the body is the reasoning.** Machines read the
+   YAML with a real parser and never touch the prose. People read the prose and
+   never parse anything. Neither can break the other.
+
+## What a record looks like
+
+One file per record. Here's a functionality:
 
 ```yaml
 ---
 kind: functionality
 id: F0001
-status: active        # active | retired
-name: Record validation
+status: active          # active | retired
+name: Refund flow
 coverage:
-  state: partial      # partial | swept
+  state: partial        # partial | swept
   date: 2026-08-26
-  # commit: <sha>     # required when swept
 touchpoints:
-  - where: bin/check.mjs
-    role: the whole check
-  - where: "POST /v1/refunds"
+  - where: src/main/java/com/acme/refund/RefundService.java
+    role: decides whether a refund is allowed
+  - where: src/main/resources/application.yml
+    role: the refund window, in days
+  - where: "POST /v1/payments/charge"
     owner: billing-service
-    role: performs the refund; owned elsewhere
+    role: performs the actual money movement; owned by another team
 ---
+
+Why this exists, how it works, and what breaks if you change it.
+Written for humans.
 ```
 
-The unit that matters. An application is functionalities and the product
-concepts behind them, and a functionality's pieces are scattered across files,
-modules and sometimes other repositories. No tool can derive which scattered
-pieces belong to one idea — that is a judgement, which is why this is recorded
-rather than generated.
+A few things worth knowing:
 
-**Every functionality carries `coverage`.** `partial` means touchpoints were
-added as they were encountered and nobody went looking for the rest. `swept`
-means every candidate was reviewed at a named commit. It is deliberately stored
-rather than computed — no tool can tell a swept record from a lucky one — and it
-is what stops a four-touchpoint record reading as the whole answer. It is
-returned on every read.
+- **Every touchpoint has a `role`.** Without one it's just a file list, and
+  `grep` already gives you that. The role is what makes it worth reading.
+- **`coverage` is honest.** `partial` means "we added files as we ran into
+  them, nobody went looking for the rest". `swept` means someone reviewed every
+  candidate at a specific commit. It's stored, not computed, so a short record
+  never pretends to be the whole answer.
+- **A touchpoint with an `owner` is a seam.** It's an endpoint or API owned by
+  another repo. We note it, but we don't try to resolve it on your disk.
+- **A touchpoint without an `owner` must point at a real path**, and the check
+  verifies it. Rename a file and every record claiming it fails loudly.
 
-**Every touchpoint carries a `role`.** A touchpoint without one is a file list,
-which is what grep already gives you. The role is what makes the record worth
-more than a search.
+Decisions and rules are the same idea: YAML for the machine, prose for you.
+Copy the starters from `templates/`.
 
-**A touchpoint with an `owner` is a seam** — an endpoint or an external API held
-in another repository. It is recorded as an indication and never resolved
-against this filesystem, because this repository does not hold that code. A
-touchpoint *without* an owner must name a path that exists, and the check
-enforces it: move a file and every functionality claiming it fails loudly.
+## The work file: how a ticket gets worked
 
-The body carries why it exists, its core mechanics and its impacts — so a
-decision can come from facts already confirmed rather than relearned every
-session.
+This is the part I'd look at first. Instead of "here's a ticket, go", every
+change gets a work file (`work/PROJ-101.md`) that the agent fills in as it goes.
+It lives at the project level, beside your repos, because a real ticket often
+spans more than one of them. When the ticket is done it moves to `work/archive/`,
+so the open list stays short.
 
-**Records accumulate, and a store may be started rather than grown from zero.**
-A functionality gets a record the first time it is worked on, and every piece
-that gets missed and caught in review becomes a permanent touchpoint — that is
-how the map deepens, and most of it is built by the failures it exists to
-prevent.
+The file has a fixed ladder of stages, and each stage owns one section:
 
-*Earlier this said the codebase is **never** mapped upfront. That went further
-than the reasoning behind it and further than anyone had agreed: what is
-expensive is a cold map treated as **complete**, not a cold map. A store that is
-empty on day one answers nothing on day one, and the first weeks of work pay for
-a bootstrap they do not benefit from. An opening pass that lays down the
-functionalities a codebase obviously has, marked `coverage: partial`, is a
-legitimate way to start — and `partial` is exactly the field that keeps it
-honest, since it says outright that nobody swept for the rest. Progressive reach
-carries on from there.*
+1. **Solutioning**: the problem, before any code is read. The agent only reads
+   the file and the records, then asks you about the problem, who it's for and
+   what "solved" means, one question at a time. It ends with an *align gate*: it
+   restates the problem in one paragraph, in your words, and nothing else starts
+   until you say "yes, that's it". (It's also allowed to conclude that no code
+   change is needed. That's a real answer.)
+2. **Analysis**: what the change turns on. It asks the knowledge store first
+   instead of re-reading code that's already been traced, tags each file as
+   `reuse`, `modify` or `create`, and has to back a `reuse`/`modify` tag by
+   reading the callers. Anything it can't confirm becomes an open question, not
+   a statement of fact.
+3. **Change map**: which repos, which files, in what order, with which tests.
+   This is where "extend what exists" gets decided, so a new helper doesn't
+   appear next to an equivalent that already ships. Anything extra it
+   stumbles on gets put to you ("X also calls this, in scope?"), never added or
+   dropped silently.
+4. **Implementation**: it follows the map and nothing else. A step that changes
+   behaviour ships its test in the same step. If the area has no tests at all,
+   it stops and tells you.
+5. **Testing**: it runs the commands the map named and records a verdict
+   (`pass`, `fail`, `partial`, `skipped` or `pending`). A pending run can never
+   be mistaken for a pass.
+6. **Release**: ship order, which environments carry new values, and what else
+   is in flight against the same files.
 
-### `rule` — what the code must do
+A few details that make it work in practice:
 
-```yaml
----
-kind: rule
-id: R0001
-status: active        # active | retired
-name: A record that does not pass the check does not land
-applies_to:
-  - "src/main/java/com/acme/api/**/*.java"
----
-```
+- **The handoff.** Every file has a short "what a fresh session needs" section:
+  what's being worked, what's settled, the one open question, and how you like
+  to work on this. Close the laptop mid-ticket, open a new session next week,
+  and it picks up from there.
+- **Answers are written down the moment you give them**, not at the end of the
+  session. Sessions don't always get an end.
+- **Cited by symbol, not line number**, because line numbers go stale quietly.
+- **A session brief.** When a session starts in a project, one line per open
+  ticket (id, stage, name, repos) shows up, furthest-along first. The full
+  handoff stays on disk until you pick that ticket.
 
-`applies_to` is what makes the gate mechanical. An edit to a matching path
-surfaces the rules governing it — no parsing, only the path. It is the difference between a rule that is enforced and a rule that is
-merely written down.
+Copy `templates/work.md` to start one. `sjak-work` lists what's open and
+`sjak-work PROJ-101` prints one ticket's handoff.
 
-The body carries the rule in prose, for a person.
+### Done tickets get archived, and the archive is a memory
 
----
+When a ticket is finished, its status becomes `done` and the file moves from
+`work/` to `work/archive/`. You don't have to remember to do it, and neither does
+the agent, because the check won't let a `done` ticket sit in the live folder. At
+the end of the turn the hook tells the agent "this is done, so move it to the
+archive", and it can't call the turn finished until it has. The reverse is
+caught too: an `open` ticket sitting in the archive is flagged.
 
-## Installing it
+(There's no background job doing this. It's the same end-of-turn check described
+below, doing what it does for everything else.)
 
-**There is nothing to start.** No daemon, no session, no boot. Every piece is a
-process that runs, answers and exits — the hooks are commands the harness
-invokes, the MCP server is spawned per session by Claude Code, and nothing holds
-a parsed copy of the store between calls. "Running" it means the store exists and
-the wiring is in place.
+Why bother? Two reasons:
 
-**Once per machine.** The 92 packages live here and nowhere else — nothing an
-adopting repository carries is code.
+- **The live list stays small.** The session brief only shows open tickets, so
+  what you see at the start of a session is what's actually in flight, not a year
+  of history.
+- **You get a searchable record of what was done and why.** Archived tickets keep
+  everything: the problem as you agreed it, the analysis and the evidence behind
+  it, the change map, what was implemented, the test verdict, and the release
+  notes. So "what did we do on PROJ-101?" or "why did we touch that module?"
+  has an answer, in plain Markdown, in the repo. `sjak-work PROJ-101` prints the
+  handoff for any ticket, open or archived, and a plain `grep` over `work/archive/`
+  does the rest.
+
+Archived tickets are still checked for structure and for a test verdict, so the
+history stays readable. They're not held to every section being filled in, so
+nobody ever has to rewrite finished work just to keep the build green.
+
+## What actually stops the agent (and what only nudges it)
+
+I'll be straight about this, because it's the whole reason the project exists:
+there are things that are *enforced* and things that are *advice*, and the kit
+keeps them apart.
+
+**Enforced:**
+
+- **A broken record or work file blocks the end of the turn.** The `Stop` hook
+  runs `sjak-check`, and if anything doesn't parse, is missing a required field,
+  or points at a file that no longer exists, the agent is told it isn't finished
+  and has to fix it. It blocks once per turn, so it can never loop a session.
+- **The work file's order is checked, not hoped for.** A ticket can't claim a
+  stage unless that stage's section and every section above it are really
+  written. Template guidance left in as comments counts as unwritten, so an
+  unfilled copy of the template fails. `stages_done` has to match the stage
+  exactly, a `done` ticket has to live in the archive, and a ticket can't name a
+  repo or a functionality your project doesn't have.
+- **CI runs the same check**, from any machine and any agent.
+
+**Reported, never blocking:**
+
+- A ticket sitting at `implementation` with no matching branch in any of its
+  repos gets flagged as a contradiction.
+- Files your change touched that no record claims, and functionalities you only
+  half-touched. These show up in the PR comment.
+
+**Advice only (and labelled that way):**
+
+- The edit hook whispers "this file belongs to *Refund flow*, and here's where
+  the rest of it lives". It can't block, because Claude Code's pre-edit hooks
+  can only allow or refuse, not advise.
+- The rules inside the work template, like "don't push", "refuse a dirty
+  worktree", "stop and ask if there are no tests", are instructions to the agent.
+  Nothing here intercepts a push or a destructive command. If you want hard
+  blocks on specific operations, Claude Code's own permission settings are the
+  place for that, and I'd recommend using them alongside this.
+
+## How it learns your codebase as it works
+
+Nobody wants to document a whole codebase up front, and a map built cold tends
+to be wrong in ways you can't see. So the kit grows its knowledge the way you
+do, by working:
+
+1. **First time a feature is touched, it gets a record.** The analysis stage
+   asks the store what's known, and where the store is thin, the agent searches
+   the code freely. Whatever that search establishes gets written down as a
+   functionality record in the same session. That's the only way the store's
+   reach grows.
+2. **Every miss becomes a permanent touchpoint.** Something caught late in
+   review gets added to the record, so the next change to that feature sees it
+   up front.
+3. **`sjak-propose` does the legwork** of finding other candidate files (see
+   below). You confirm each one and write its role.
+4. **`sjak-unclaimed` points at the gaps.** After a change, it lists what you
+   touched that nothing claims, ranked so ground that's already half-mapped comes
+   first.
+5. **It's honest about how complete it is.** Every functionality carries
+   `coverage: partial` or `swept`, so a short record never passes for the
+   whole answer.
+
+If you'd rather not start from zero, an opening pass that records the
+obvious functionalities, all marked `partial`, is a perfectly good way to begin.
+The records are committed with your code, so what one person's session learns,
+the next person's session gets.
+
+## What's in the box
+
+You get twelve small commands (`sjak-*`). None of them is a daemon. Each one
+runs, answers, and exits.
+
+**Things that enforce**
+
+| Command | What it does |
+| --- | --- |
+| `sjak-check` | Validates every record. Exits non-zero if one is broken. |
+| `sjak-hook-check` | Runs the check when Claude tries to finish a turn, and blocks once if the store is broken. |
+
+**Things that inform** (advice, on purpose, and they never block)
+
+| Command | What it does |
+| --- | --- |
+| `sjak-hook-edit` | After the agent edits a file, tells it which functionalities and rules claim that file, and where else those live. |
+| `sjak-context <file>` | The same answer, on demand. |
+| `sjak-propose <F0001>` | Suggests where else a functionality might live (details below). |
+| `sjak-unclaimed --base origin/main` | Lists the files your change touched that nothing claims. |
+| `sjak-review` | Posts that as one pull request comment, edited in place on every push. |
+| `sjak-mcp` | An MCP server, so the agent can read and write records through tools instead of shell commands. |
+
+**Housekeeping**
+
+| Command | What it does |
+| --- | --- |
+| `sjak-init` | Wires a repo (or a whole folder of repos) up. |
+| `sjak-work` | Lists open tickets, or one ticket's handoff. |
+| `sjak-hook-session` | Gives the agent a short brief when a session starts. |
+| `sjak-hook-record` | Logs when each turn started and ended. Times only, never content. |
+
+Why does the edit hook speak *after* the write and not before? Because Claude
+Code's pre-edit hooks can only allow or block, they can't whisper context.
+So it speaks right after the first write, while the agent is still working out
+the scope of the change. That's still early enough to matter.
+
+## Getting started
+
+You'll need a recent Node and Git. It's built for **Claude Code** and for **Maven or
+Gradle** Spring Boot projects.
+
+**Once per machine:**
 
 ```bash
-git clone https://github.com/OWNER/spring-java-agent-kit.git
+git clone https://github.com/thiagoc-open-sources/spring-java-agent-kit.git
 cd spring-java-agent-kit
 npm install
-npm install -g .        # the twelve sjak-* bins onto PATH; `npm link` does the same job
+npm install -g .      # puts the sjak-* commands on your PATH
 ```
 
-**Once per project.** A project is a folder holding the repositories it is built
-from. Work lives here — a ticket spans repositories by nature, so it has no one
-repository to live in (D0006).
+**Once per project.** Go to the folder that holds your repo (or repos) and run:
 
 ```bash
 cd acme/
-sjak-init --workspace                    # every repository it finds
-sjak-init --workspace --repos orders-api,shared-lib   # or only these
+sjak-init --workspace
 ```
 
-One command is the whole deployment: it finds the git repositories beside it,
-writes `spring-java-agent-kit.workspace.json` naming them, creates the project's store, and
-then gives each adopted repository its partition of that store, its hooks and the
-MCP server. Everything it writes is printed.
+That finds the git repositories next to each other, writes a small workspace
+file, creates the store, and adds the hooks and the MCP server to each repo's
+`.claude/settings.json` and `.mcp.json`. It prints everything it writes. Want
+to peek first? Add `--dry-run`. Only want some repos? Add
+`--repos orders-api,shared-lib`.
+
+`init` is safe to re-run. It never removes anything you already have in your
+settings.
+
+Then:
 
 ```bash
-sjak-check                # here, at the project root: "0 records ok across 2 of 5 repositories"
+sjak-check
 ```
 
-**The workspace file names the project; `--repos` names what gets adopted.** A
-project of many repositories where a month of tickets touches a few should
-not wire six hooks apiece into the rest. The workspace still lists all
-of them — that is what the project *is*, and it is what makes a ticket naming
-a repository outside the list a contradiction the check can catch.
+and open Claude Code in the repo. That's it. There's nothing to start or keep
+running. A repo that hasn't adopted this is left completely alone.
 
-`--dry-run` shows all of that without touching anything. `--project-only` stops
-at the workspace when the discovered list is not the list you want, and
-`sjak-init` inside a single repository adopts just that one — which is
-also how a repository picks up a hook added later.
+### One repo, or many?
 
-`init` is additive and idempotent: it never removes a key from
-`.claude/settings.json`, never replaces a value already there, and adding a hook
-later is another run.
+- **A single repo** keeps its records in `knowledge/` right inside it, so they
+  change in the same pull request as the code.
+- **A project of several repos** keeps one store at the project root, split by
+  repository. That's handy when you can't commit to some of those repos (a
+  client's, say). Every record still belongs to exactly one repo, so you can
+  move them back later.
 
-**Where the store goes, and it depends on whether you can commit to the code**
-(D0003, amended 27 Aug 2026). A repository on its own keeps `knowledge/` inside
-it, so the record changes in the same pull request as the code. **A project keeps
-one store at its root, partitioned by repository**, because that property is only
-available in a repository you can commit to and a client's is not. A record still
-belongs to exactly one repository either way — that is what the tools read, and
-it is what lets the store move back into the repositories, a directory at a time,
-the day it can. Pieces that cross between repositories are recorded as seams with
-an `owner`. `spring-java-agent-kit.json`'s `store` key is what selects, and `init` writes
-it. **A store's root still has to be a git repository**: the proposer enumerates
-tracked files with `git ls-files` and searches with `git grep`.
+Either way the store's root must be a git repository, because the tools use
+`git ls-files` and `git grep`.
 
-The layout that produces:
+### Windows note
 
-```
-acme/
-  spring-java-agent-kit.workspace.json   the project, and the repositories it is built from
-  spring-java-agent-kit/
-    knowledge/orders-api/                functionalities, decisions, rules — one partition per repo
-    knowledge/shared-lib/
-    work/PROJ-101.md                     one ticket: stage, the repos it touches, its handoff
-    work/archive/                        the same records, once done
-  orders-api/spring-java-agent-kit.json  { "store": "../spring-java-agent-kit/knowledge/orders-api" }
-  shared-lib/spring-java-agent-kit.json
-```
-
-A repository adopted on its own is the simpler shape, and unchanged:
-
-```
-orders-api/
-  knowledge/decisions/  knowledge/rules/  knowledge/functionalities/
-```
-
-**What `init` writes** — the four hooks into that repository's
-`.claude/settings.json`, and the MCP server into `.mcp.json` at its root, each
-documented in its own section below. Nothing stops you writing them by hand.
-
-**The bins are called directly, never through `npx`.** `npx` boots npm on every
-launch; at session start that happened three times at once, and on a busy machine
-the server sometimes missed Claude Code's connection timeout and stayed failed for
-the whole session.
-
-`.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PostToolUse":      [ { "matcher": "Write|Edit|NotebookEdit",
-                            "hooks": [ { "type": "command", "command": "sjak-hook-edit" } ] } ],
-    "Stop":             [ { "hooks": [ { "type": "command", "command": "sjak-hook-check" },
-                                       { "type": "command", "command": "sjak-hook-record" } ] } ],
-    "SessionStart":     [ { "hooks": [ { "type": "command", "command": "sjak-hook-session" },
-                                       { "type": "command", "command": "sjak-hook-record" } ] } ],
-    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "sjak-hook-record" } ] } ]
-  }
-}
-```
-
-`.mcp.json` — on macOS and Linux:
-
-```json
-{ "mcpServers": { "spring-java-agent-kit": { "command": "sjak-mcp", "args": [] } } }
-```
-
-On Windows, where npm installs the bin as a `.cmd` shim that a stdio server
-cannot be spawned from without a shell:
+npm installs bins as `.cmd` shims, which a stdio MCP server can't be launched
+from directly. In `.mcp.json` use:
 
 ```json
 { "mcpServers": { "spring-java-agent-kit": { "command": "cmd", "args": ["/c", "sjak-mcp"] } } }
 ```
 
-Opening Claude Code in that repository is the whole of starting it. The edit hook
-speaks on the first write to a claimed file; the check hook refuses at `Stop` if
-a record is broken; the recorder appends from the first event.
+(`init` does this for you.) And no, we don't call anything through `npx`: it
+boots npm on every launch, and at session start that was enough to blow past
+Claude Code's connection timeout.
 
-**To see it answer before any of that**, from inside the repo:
+## Try it before wiring anything
+
+From inside a repo that has a `knowledge/` folder:
 
 ```bash
-sjak-context path/to/a/file.java     # what claims this file, and where else it lives
-sjak-propose F0001                   # where else this functionality might live
-sjak-unclaimed --base origin/main    # what this change touched that nothing claims
-sjak-work                            # the open tickets in this project
-sjak-work PROJ-101                   # one ticket's handoff
+sjak-context path/to/SomeFile.java   # what claims this file, and where else it lives
+sjak-propose F0001                   # where else might this functionality live?
+sjak-unclaimed --base origin/main    # what did my change touch that nothing claims?
 ```
 
-**A repository that has not adopted this is left alone.** No store at all is not
-a broken store: the check says so and exits 0, and the `Stop` hook stays silent
-rather than blocking a repository that never asked for any of it.
+## The proposer, for the curious
 
-## Layout
+Writing records by hand is the part people skip, so `sjak-propose` helps. You
+give it a functionality (or a file) and it suggests other files that probably
+belong, using two signals:
 
-```
-knowledge/decisions/        one file per decision
-knowledge/functionalities/  one file per functionality
-knowledge/rules/            one file per rule
-templates/                  copy these — decision, functionality, rule, work
-lib/store.mjs               reads the store; the only place frontmatter is parsed
-lib/validate.mjs            what a valid record is
-lib/context.mjs             the reverse lookup, from a path to what claims it
-lib/propose.mjs             the seeded sweep: where else might this live?
-lib/glob.mjs                applies_to globs, compiled
-bin/check.mjs               validates every record; exits non-zero on a bad one
-bin/context.mjs             what the store knows about one path
-bin/propose.mjs             candidate touchpoints for a functionality
-bin/hook-edit.mjs           the edit hook: context on the file just written
-bin/hook-check.mjs          the check hook: the store cannot be left broken
-bin/unclaimed.mjs           what a change touched that no functionality claims
-bin/mcp.mjs                 the MCP server: how an agent reaches all of it
-bin/hook-record.mjs         the turn recorder: when each turn started and ended
-bin/review.mjs              the pull-request review: unclaimed, and partly touched
-bin/init.mjs                adopting a repository, and making a folder a project
-bin/work.mjs                the open tickets, and one ticket's handoff
-bin/hook-session.mjs        the session brief: open tickets, and the working contract
-lib/write.mjs               validated write — nothing lands that cannot be read back
-lib/unclaimed.mjs           the check, and the reach rule that bounds it
-lib/hook.mjs                reads a hook event off stdin, under a deadline
-lib/review.mjs              the two catches a diff makes possible, as a comment
-lib/git.mjs                 the one place this repository asks git a question
-lib/workspace.mjs           the project, its member repositories, and its work
-lib/work.mjs                the work kind: stages, the cross-examination, the brief
-.github/workflows/          the check in CI, and the comment on every pull request
-test/refusal.mjs            the check's refusal path, exercised
-test/record.mjs             the recorder: its line, its silence, its deadline
-test/review.mjs             the review: what it flags, and what it stays quiet about
-test/work.mjs               work: what the check refuses, what it only notes
-```
+- **Names.** Classes, interfaces, enums, records, public and protected methods,
+  and `UPPER_CASE` constants from your seed files, searched across tracked files
+  with `git grep`. Private methods are skipped on purpose.
+- **Edges.** Resolved `import`s, and Spring `@Value("${a.b}")` or
+  `@ConfigurationProperties(prefix = "a.b")` keys matched to the
+  `application*.yml` / `.properties` that define them (with Spring's relaxed
+  binding). Edges count far more than a text match.
 
-**In a project, every path is project-relative.** `context_for_path`,
-`unclaimed` and `touchpoints_propose` take `orders-api/src/X.java`, and the
-repository is derived from the path rather than named in an argument — the tools
-are the same six at either scale. `record_read` reads across every member, each
-record carrying the repository it came from; `record_write` names the repository
-the record belongs to, because a record has one home and reading is the only
-half that can fan out. `git ls-files` and `git grep` run once per member, so a
-sweep seeded in one repository proposes candidates in another.
+It only ever proposes *candidates*. A person confirms each one and writes the
+role. It doesn't search `target/`, `build/`, wrappers, `.jar` or `.class` files,
+and it crosses file types on purpose, because the pieces people forget are
+exactly the config entry, the template and the SQL file.
 
-The store directory is `knowledge/` unless `spring-java-agent-kit.json` names another —
-which is what a project member's does, pointing up at its partition of the
-project store —
-and `ignore` keeps the sweep out of generated output and archived prose:
-
-```json
-{ "store": "docs/knowledge", "ignore": ["history/**", "generated/**"] }
-```
-
-## The check
-
-`npm run check` is the enforcement. It validates that every record parses,
-carries its required fields, uses a known status, and — for functionalities —
-that every touchpoint without an `owner` names a path that exists. It exits
-non-zero on failure, so a hook can block on it and CI can fail on it.
-
-A record that does not pass the check does not land. That is law 1 applied to
-this repository itself.
-
-**Its refusal is exercised, not asserted — 26 Aug 2026.** `npm test` builds a
-store of deliberately broken records in a temporary directory and asserts that
-each of sixteen defects is both caught and *named*: missing frontmatter, YAML
-that does not parse, a missing required field, an unknown status, a malformed
-date or id, a kind in the wrong directory, a duplicate id, `swept` with no
-commit, a touchpoint whose file is gone, a touchpoint with no role, a file
-claimed twice, and more. It never touches `knowledge/` — a test that can damage
-the thing it tests is not a test.
-
-## Path context
-
-```
-npm run context -- lib/glob.mjs
-```
-
-Given a file, it answers which functionalities claim it, **where else those
-functionalities live**, and which rules govern the path. The siblings are the
-point: they surface the rest of an idea while scope is being decided, rather
-than at review. `--json` for a machine, `--root <dir>` to ask about another
-repository.
-
-Loading and validating are separate, and everything reads through the same
-loader — which is what stops a record passing the check and then breaking a
-tool.
-
-## Proposing touchpoints
-
-```
-npm run propose -- F0001
-npm run propose -- src/main/java/com/acme/payment/PaymentService.java --ignore 'history/**'
-```
-
-Given somewhere a functionality already lives, it proposes where else. Two
-signals: every distinctive identifier the seeds declare — Java and Kotlin
-classes, interfaces, enums and records, public and protected methods, Kotlin
-`fun`s and UPPER_CASE constants — searched across tracked files; and resolved
-edges, weighted far above any textual score. Already-recorded paths are
-excluded, so the answer is what is missing.
-
-Candidates, never touchpoints. A person confirms each one and gives it a role.
-
-**The edges are Java and Spring Boot's** (`lib/java.mjs`), two kinds, each
-weighted as an import:
-
-- `import com.acme.payment.PaymentClient;` resolves to the tracked file ending in
-  `com/acme/payment/PaymentClient.java` (or `.kt`), in any module. A static
-  import resolves to its class; a wildcard import makes no edge.
-- `@Value("${acme.payment.timeout}")` and `@ConfigurationProperties(prefix =
-  "acme.payment")` resolve to the `application*.yml` / `.properties` files that
-  define the key, under Spring's relaxed binding.
-
-Maven and Gradle output (`target/`, `build/`, up to two modules down) and the
-wrappers are never searched, and neither are `.jar` and `.class` files.
-
-**Measured, 26 Aug 2026,** against a hand-built twelve-touchpoint record in a
-580-file repository: recall 12/12 from one seed, 10 of them in the top 20. From
-three seeds recall held at 10/10 but only 7 made the top 20 — more seeds widen
-the vocabulary and flatten the ranking, so the sweep is sharpest from few.
-
-## The edit hook
-
-What the store knows about a file, delivered to the agent that just wrote it —
-so the catch does not depend on anyone remembering to ask.
-
-```json
-{ "hooks": { "PostToolUse": [ { "matcher": "Write|Edit|NotebookEdit",
-    "hooks": [ { "type": "command", "command": "sjak-hook-edit" } ] } ] } }
-```
-
-**It fires after the write because it cannot fire before it.** Claude Code's
-`PreToolUse` hook has no channel that reaches the model without stopping the
-call — `deny`, `ask` and exit 2 all refuse the edit. `additionalContext`, the
-advisory channel, exists on `PostToolUse` and later events only. Most of the
-catch survives that: an agent that has just written its first file has not
-finished the change, nothing is committed, and the siblings still arrive while
-the scope is live. The alternative — refusing every first edit to a claimed file
-— is advisory dressed as enforcement, which is the failure law 1 names.
-
-Three bounds, because this output is spent out of the agent's context on every
-write whether it was needed or not. **Silence when nothing claims the path**, so
-the channel does not train the agent to skip it. **Roles cut to their opening
-clause**, marked, with the full role one `sjak-context` away — dropping
-roles entirely does not save context, it converts cheap context into expensive
-file reads. **Siblings only when one or two functionalities claim the file** — a
-file that four claim is infrastructure, and its siblings are most of the
-repository rather than one scattered idea.
-
-Measured here, 26 Aug 2026: `package.json`, claimed by all three
-functionalities, went from 2,221 characters to 670. A file claimed by one keeps
-its full answer at ~760.
-
-It never blocks and it never fails the session. Every path that is not an answer
-is silence, errors included.
-
-## The check hook
-
-```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command",
-    "command": "sjak-hook-check" } ] } ] } }
-```
-
-**This one blocks, and the edit hook does not.** That difference is law 1. The
-edit hook carries knowledge, which is advisory by nature, and a block an agent
-learns to retry through is advisory dressed as enforcement. This carries R0001 —
-a record that does not pass the check does not land — which is a rule calling
-itself hard, so it owes a mechanism that can refuse.
-
-`Stop` is where the refusal is honest: nothing is taken away mid-write, the
-agent is simply not finished. It blocks at most once per turn, because one
-forced correction is the mechanism and a loop is a broken session. And it blocks
-on a broken store whether or not that turn broke it — a store that does not
-parse breaks every tool that reads it.
-
-## The unclaimed-code check
-
-```
-npm run unclaimed -- --base origin/main
-git diff --name-only origin/main | npm run unclaimed -- -
-```
-
-The edit hook asks *what claims this file?*, forwards, once per file. This asks
-*what does nothing claim?*, backwards, once per change. A touched file nothing
-claims means either a record is missing this touchpoint, or the functionality
-has no record at all.
-
-**It reports and never blocks** — unclaimed is the ordinary state of a store
-that accumulates, and a gate here would be switched off inside a week.
-
-**Two lists, ranked by coverage.** Unclaimed files on ground where a
-functionality has already been worked come first — there, the likeliest
-explanation is that a record is incomplete. Unclaimed files on ground nobody has
-worked yet follow, **named rather than counted**, because a count is what a real
-miss hides in.
-
-Reach ranks the answer; it does not decide what is said. Measured against a real
-Java change with documented change-map misses: reach as a *filter* either
-caught some and hid the rest in a number, or caught every one inside a
-list where most lines said nothing new. Ranking carries every miss and keeps the
-order. No false positives on the files the change map got right.
-
-## The turn recorder
-
-```json
-{ "hooks": {
-    "SessionStart":     [ { "hooks": [ { "type": "command", "command": "sjak-hook-record" } ] } ],
-    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "sjak-hook-record" } ] } ],
-    "Stop":             [ { "hooks": [ { "type": "command", "command": "sjak-hook-record" } ] } ] } }
-```
-
-Appends one line per event to `.spring-java-agent-kit/telemetry/turns/{session}.jsonl`.
-One file per session, because two sessions appending to one log race on the
-append and collide on the rebase — which is also what makes the directory safe
-to commit from more than one machine.
-
-**Commit it.** A log that stays on the machine that wrote it is measurement that
-dies with the machine, and unlike everything else here it cannot be
-reconstructed from the repository afterwards.
-
-**Two numbers come out of it, and both are measured.** Assistant working time is
-the sum of `UserPromptSubmit` → `Stop` intervals; elapsed span is first event to
-last. The developer's own time sits between the two and is **never inferred** —
-reporting both and refusing the third is the point.
-
-**It records when, never what.** Attribution is a separate question and it runs
-off the session's commits: a commit names files, and `context_for_path` maps
-files to functionalities. A hook labelling its own turn would be a model
-judgement wearing a measurement's clothes, which is the failure this repository
-exists to avoid. A session whose commits attribute to nothing stays
-unattributed, reported as its own line rather than spread across the others —
-`coverage` again, applied to time.
-
-**It never blocks and never speaks.** Law 1 cuts the other way here: it carries
-no rule, so it owes no refusal. Silence is not politeness — `UserPromptSubmit`
-stdout is injected into the model's context, so a chatty recorder is a tax on
-every turn of every session.
-
-**The reporting is deliberately not built yet**, and will be designed against
-real data rather than in advance. The recorder is the half with a deadline: a
-day that was not logged is not a day that costs more to recover later, it is a
-day that cannot be recovered at all.
-
-## The MCP server
-
-```json
-{ "mcpServers": { "spring-java-agent-kit": { "command": "sjak-mcp", "args": [] } } }
-```
-
-(`"cmd", ["/c", "sjak-mcp"]` on Windows — see *Installing it*.)
-
-The agent-facing surface — D0002. An agent calls tools; it does not compose a
-command string for a shell to parse.
-
-**Six tools.** `record_read` and `record_write` with kind as a parameter rather
-than a tool each, `context_for_path`, `touchpoints_propose`, `unclaimed`, and
-`check`. Reading a record's prose stays a plain file read: the body is for a
-person, and the surface carries only what a file read cannot do.
-
-**Stateless** — every call loads the store from disk, so there is no second
-source of truth to go stale. **One repo per process**, root fixed at startup.
-
-**`record_write` validates before it writes.** The candidate is checked against
-the store it would join, so an id collision or a touchpoint naming a missing
-file is a refusal with nothing on disk.
-
----
-
-## What this does not do
-
-Stated here so nothing is assumed.
-
-- **No navigation at query time.** The reverse lookup answers from records only;
-  it never searches source. The proposer does search, on demand and seeded — but
-  nothing here indexes a codebase or answers a question by scanning it.
-- **No completeness claim.** A functionality's record is as good as its
-  touchpoints, and nothing here proves any of them whole.
-- **No staleness detection on rules.** A rule whose code has since changed is
-  not yet flagged. That needs symbol-level anchoring and comes next.
-- **No automatic seam resolution.** A cross-repo query works — at a project root
-  every member is read as one store and the sweep greps all of them — but a seam
-  is still an indication rather than a mapped point, and nothing follows one into
-  the other repository's internals.
-- **No prescribed workflows.** It does not tell an agent how to plan, implement
-  or verify anything.
+One honest caveat: we haven't yet measured its recall on a real Spring Boot
+repository, so treat the ranking as helpful, not gospel. Seeding from one or
+two files tends to give a sharper list than seeding from many.
 
 ## In CI
 
-`.github/workflows/spring-java-agent-kit.yml` runs the same binaries GitHub cannot see
-being skipped. A local hook covers one machine; this covers every push and every
-pull request, from any machine and any agent.
+`.github/workflows/spring-java-agent-kit.yml` runs the same binaries, so what
+you see locally is what the pull request sees.
 
-**One hard gate and one report.** `npm run check` fails the build — R0001 is the
-store's integrity, and law 1 says a rule that calls itself hard needs a mechanism
-that can refuse. `sjak-review` never fails it: it posts one comment,
-edited in place on each push, naming the files this change touched that nothing
-claims and the functionalities it reached through some of their places but not
-all. Unclaimed code is the ordinary state of a store that accumulates, and a gate
-there would be switched off inside a week.
+- `sjak-check` is a **hard gate**: a broken store fails the build.
+- `sjak-review` is a **report**: it comments on the PR with files nothing
+  claims, and functionalities that were only partly touched. It never fails the
+  build, because unclaimed code is the normal state of a growing store, and a
+  gate there would get switched off within a week.
 
-Another repository copies that workflow and changes nothing in it — every
-decision lives in `bin/`, so the answers in CI are the answers on the laptop.
+Copy the workflow into another repo as-is. All the logic lives in `bin/`.
+
+## What it doesn't do
+
+So nobody's surprised:
+
+- It doesn't index or navigate your codebase at query time. Lookups answer from
+  the records. (The proposer does search, but only on request.)
+- It can't prove a record is complete. A record is as good as its touchpoints.
+- It doesn't flag rules whose code has since changed. That needs symbol-level
+  anchoring and it's next on the list.
+- It doesn't follow a seam into another repo's internals.
+- It doesn't tell an agent how to plan, implement or test anything.
+
+## For people who want to poke around
 
 ```
-sjak-review --base origin/main
+knowledge/    this project's own records (it uses itself, yes)
+templates/    starters for decision, functionality, rule and work
+lib/          the store, validation, glob matching, the proposer, Java edges
+bin/          the sjak-* commands
+test/         the check's refusal path, the hooks, init, the MCP surface, Java edges
 ```
+
+```bash
+npm test      # runs everything, including a deliberately broken store
+npm run check
+```
+
+The tests build broken stores in a temp folder and assert that each defect is
+both caught and *named*. They never touch `knowledge/`: a test that can damage
+the thing it tests isn't much of a test.
+
+The deeper reasoning behind each piece (why a hook fires when it does, why the
+MCP server has six tools, why the recorder never infers anything) lives in the
+`knowledge/` folder, one record per piece. They're written for humans, so
+they're a decent place to start if you want to contribute.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
+
+If something in here is confusing, wrong, or just annoying, open an issue. I'd
+rather know.

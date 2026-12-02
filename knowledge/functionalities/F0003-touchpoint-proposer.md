@@ -78,28 +78,14 @@ rather than fatal; only a store where every root fails is *not a git repository*
 
 ## Impacts
 
-**Measured against a known answer, 26 August 2026.** Target: a predecessor
-repo, 580 searchable files after ignores, against a twelve-touchpoint record
-built by hand for its generated hook policy — a functionality with a documented
-incident behind it, where a hook template drifted from the manifest schema and
-the confirm patterns silently stopped being read.
-
-- **From one seed file: recall 12/12, with 10 in the top 20.** Including the
-  template that drifted, at rank 5. It also surfaced a test file the hand-built
-  record had missed.
-- **From three seed files: recall 10/10, but only 7 in the top 20.** More seeds
-  widen the vocabulary and flatten the ranking. **The sweep is sharpest from few
-  seeds**, which is worth knowing before reading a long candidate list as though
-  its order meant less than it does.
-
-Two failures found by that run and fixed in it: seeding from declarations alone
-found four identifiers and missed every consumer of the seed, and discarding
-import edges buried a directly-imported file past rank 200 as soon as more seeds
-were added.
-
-That run predates the proposer becoming Java-only: the patterns it measured
-included ones since removed, and it has not been repeated on a Spring Boot
-repository.
+**Not yet measured on a Spring Boot repository.** An early version of the sweep was
+checked against a hand-built record in a large non-Java repository, and two lessons
+came out of it, both still built in: seeding from declarations alone misses every
+consumer of the seed, and discarding import edges buries a directly-imported file
+as soon as more seeds are added. Its recall and ranking figures described a
+different set of patterns than the Java-only sweep, so they are not quoted here.
+One thing is believed but unmeasured on Spring: the ranking is likely sharpest from
+a few seeds, because more seeds widen the vocabulary and flatten the order.
 
 **Generated and installed copies rank high** — `generated/`,
 `.claude/hooks/` — because they genuinely contain the vocabulary. They are build

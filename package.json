@@ -1,0 +1,49 @@
+{
+  "name": "spring-java-agent-kit",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The product knowledge a Java Spring Boot codebase carries \u2014 decided, and enforced, for Claude Code.",
+  "bin": {
+    "sjak-check": "./bin/check.mjs",
+    "sjak-context": "./bin/context.mjs",
+    "sjak-propose": "./bin/propose.mjs",
+    "sjak-hook-edit": "./bin/hook-edit.mjs",
+    "sjak-hook-check": "./bin/hook-check.mjs",
+    "sjak-unclaimed": "./bin/unclaimed.mjs",
+    "sjak-mcp": "./bin/mcp.mjs",
+    "sjak-hook-record": "./bin/hook-record.mjs",
+    "sjak-review": "./bin/review.mjs",
+    "sjak-init": "./bin/init.mjs",
+    "sjak-work": "./bin/work.mjs",
+    "sjak-hook-session": "./bin/hook-session.mjs"
+  },
+  "scripts": {
+    "check": "node bin/check.mjs",
+    "context": "node bin/context.mjs",
+    "propose": "node bin/propose.mjs",
+    "hook:edit": "node bin/hook-edit.mjs",
+    "test": "node test/refusal.mjs && node test/mcp.mjs && node test/record.mjs && node test/review.mjs && node test/work.mjs && node test/init.mjs && node test/project-surface.mjs && node test/java.mjs && node test/line-endings.mjs",
+    "test:line-endings": "node test/line-endings.mjs",
+    "test:java": "node test/java.mjs",
+    "hook:check": "node bin/hook-check.mjs",
+    "unclaimed": "node bin/unclaimed.mjs",
+    "mcp": "node bin/mcp.mjs",
+    "test:mcp": "node test/mcp.mjs",
+    "hook:record": "node bin/hook-record.mjs",
+    "test:record": "node test/record.mjs",
+    "review": "node bin/review.mjs",
+    "test:review": "node test/review.mjs",
+    "init": "node bin/init.mjs",
+    "work": "node bin/work.mjs",
+    "test:work": "node test/work.mjs",
+    "test:init": "node test/init.mjs",
+    "test:project": "node test/project-surface.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "yaml": "^2.5.0",
+    "zod": "^4.4.3"
+  }
+}

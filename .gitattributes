@@ -1,0 +1,3 @@
+# Every text file is LF on every machine. Without this, git on Windows checks
+# records and templates out as CRLF, and init copies the templates as they are.
+* text=auto eol=lf

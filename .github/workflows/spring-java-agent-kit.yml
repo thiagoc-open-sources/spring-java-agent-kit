@@ -1,0 +1,77 @@
+# The check binary, run where a local hook cannot reach.
+#
+# A hook runs on one machine and can be skipped; this runs on every pull request
+# and on every push to main, from any machine and any agent. It is a thin caller
+# and nothing more — every decision it makes lives in `bin/`, so the same
+# answers come back locally and there is no second implementation to drift.
+#
+# One hard gate and one report, deliberately:
+#   - `check` blocks. R0001 — a record that does not pass the check does not
+#     land — is the store's integrity, and law 1 says a rule that calls itself
+#     hard needs a mechanism that can refuse.
+#   - `review` never blocks. Unclaimed code and partly-touched functionalities
+#     are the ordinary state of a store that accumulates; a gate there would
+#     fire on nearly every change and be switched off inside a week.
+
+name: spring-java-agent-kit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  knowledge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The review needs the base ref present to diff against it, and a
+          # shallow clone does not have it.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - run: npm ci
+
+      # The gate. Exits non-zero on a record that does not parse, does not
+      # validate, or claims a path that is not there.
+      - name: Every record passes the check
+        run: npm run check
+
+      # The refusal paths this repository rests on, exercised rather than
+      # asserted — the same suite that found a hook hang on its first run.
+      - name: The tests
+        run: npm test
+
+      - name: Coverage feedback for this diff
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          {
+            echo "<!-- spring-java-agent-kit -->"
+            node bin/review.mjs --base "$BASE"
+          } > comment.md
+
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+
+          # One comment per pull request, edited in place. A new comment on
+          # every push buries the diff it is about under its own history.
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+                 --jq 'map(select(.body | startswith("<!-- spring-java-agent-kit -->"))) | .[0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md >/dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file comment.md >/dev/null
+          fi
